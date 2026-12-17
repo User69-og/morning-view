@@ -36,31 +36,39 @@ function pathFor(points, key, x, y, fromIndex = 0) {
   return d;
 }
 
-// ceiling: the line above which this service counts as worse. The chart is drawn from 0 up to a little
-// past that line, so a steady service stays low and calm, and a service that crosses the line visibly climbs.
-export function sparkline(points, key, { hot = false, label = '', ceiling = 0, width = 92, height = 22 } = {}) {
-  const svg = el('svg', { class: 'spark', width, height, viewBox: `0 0 ${width} ${height}`, role: 'img', 'aria-label': label });
+// A figure drawn against its own normal. The shaded part is what normal looks like for this service, the tick is
+// its usual middle, and the dot is where the last few days sit. Past the upper edge the dot turns red and a
+// line runs back to the edge, so how far out it is can be read without reading the number.
+export function rangeTrack(now, normal, { label = '', width = 128, height = 20 } = {}) {
+  const svg = el('svg', { class: 'track', width, height, viewBox: `0 0 ${width} ${height}`, role: 'img', 'aria-label': label });
+  if (!normal || !Number.isFinite(now)) return svg;
+  const max = Math.max(now, normal.upper) * 1.15;
+  const x = (v) => 4 + (v / max) * (width - 8);
+  const lower = Math.max(0, 2 * normal.base - normal.upper);
+  const mid = height / 2;
+  const over = now > normal.upper;
+  svg.append(el('line', { class: 'rail', x1: 4, x2: width - 4, y1: mid, y2: mid }));
+  svg.append(el('rect', { class: 'band', x: x(lower), y: mid - 5, width: Math.max(2, x(normal.upper) - x(lower)), height: 10, rx: 1 }));
+  svg.append(el('line', { class: 'median', x1: x(normal.base), x2: x(normal.base), y1: mid - 6, y2: mid + 6 }));
+  if (over) svg.append(el('line', { class: 'over', x1: x(normal.upper), x2: x(now), y1: mid, y2: mid }));
+  svg.append(el('circle', { class: over ? 'now hot' : 'now', cx: x(now), cy: mid, r: 4 }));
+  return svg;
+}
+
+// A headline figure over time, from zero so the change is shown in proportion. onset marks the day it changed.
+export function trendLine(points, key, { onset = null, label = '', width = 132, height = 36 } = {}) {
+  const svg = el('svg', { class: 'trend', width, height, viewBox: `0 0 ${width} ${height}`, role: 'img', 'aria-label': label });
   const values = points.map((p) => p[key]);
   const finite = values.filter(Number.isFinite);
   if (finite.length < 2) return svg;
-  const lo = 0;
-  const hi = Math.max(...finite, ceiling * 1.25);
-  const span = hi - lo || 1;
+  const hi = Math.max(...finite) * 1.08 || 1;
   const x = (i) => 2 + (i / (values.length - 1)) * (width - 4);
-  const y = (v) => height - 3 - ((v - lo) / span) * (height - 6);
-  let d = '';
-  let down = false;
-  values.forEach((v, i) => {
-    if (!Number.isFinite(v)) {
-      down = false;
-      return;
-    }
-    d += `${down ? 'L' : 'M'}${x(i).toFixed(1)} ${y(v).toFixed(1)}`;
-    down = true;
-  });
-  svg.append(el('path', { d, class: hot ? 'line hot' : 'line', 'stroke-width': 1.5 }));
-  const lastIndex = values.map(Number.isFinite).lastIndexOf(true);
-  svg.append(el('circle', { cx: x(lastIndex).toFixed(1), cy: y(values[lastIndex]).toFixed(1), r: 2.4, class: hot ? 'dot hot' : 'dot' }));
+  const y = (v) => height - 3 - (v / hi) * (height - 6);
+  const onsetIndex = onset ? points.findIndex((p) => p.date >= onset) : -1;
+  if (onsetIndex >= 0) svg.append(el('rect', { class: 'since', x: x(onsetIndex), y: 0, width: width - x(onsetIndex), height }));
+  const d = values.map((v, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)} ${y(v).toFixed(1)}`).join('');
+  svg.append(el('path', { class: onsetIndex >= 0 ? 'line hot' : 'line', d, 'stroke-width': 1.75 }));
+  svg.append(el('circle', { class: onsetIndex >= 0 ? 'dot hot' : 'dot', cx: x(values.length - 1), cy: y(values[values.length - 1]), r: 2.75 }));
   return svg;
 }
 

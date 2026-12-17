@@ -77,7 +77,7 @@ test('the error rate is total errors over total requests, not an average of dail
   ];
   const { store } = build(rows);
   const list = [...store.series.values()];
-  const head = headline(list, [], { to: day(13) });
+  const head = headline(list, [], { from: day(0), to: day(13) });
   const expected = (7 * 100 + 7 * 10) / (7 * 100000 + 7 * 100);
   assert.ok(Math.abs(head.errorRate.current - expected) < 1e-12);
   assert.ok(head.errorRate.current < 0.002, 'an average of rates would be near 5%');
@@ -86,11 +86,22 @@ test('the error rate is total errors over total requests, not an average of dail
 test('spend compares the last 7 days with the 7 before, and says nothing when there are too few days', () => {
   const { store } = build(days('api', 14, (i) => ({ cost_usd: i < 7 ? 10 : 12 })));
   const list = [...store.series.values()];
-  const head = headline(list, [], { to: day(13) });
+  const head = headline(list, [], { from: day(0), to: day(13) });
   assert.equal(head.spend.current, 84);
   assert.equal(head.spend.previous, 70);
   assert.ok(Math.abs(head.spend.change - 0.2) < 1e-12);
-  assert.equal(headline(list, [], { to: day(5) }).spend.change, null);
+  assert.equal(headline(list, [], { from: day(0), to: day(5) }).spend.change, null);
+});
+
+test('the headline history is the trailing 7 days for each day, and its last point is the headline figure', () => {
+  const { store } = build(days('api', 20, (i) => ({ cost_usd: i < 10 ? 10 : 20 })));
+  const list = [...store.series.values()];
+  const head = headline(list, [], { from: day(0), to: day(19) });
+  assert.equal(head.history.length, 14, 'starts on the 7th day, so 14 points for 20 days');
+  assert.equal(head.history[0].date, day(6));
+  assert.equal(head.history[head.history.length - 1].spend, head.spend.current);
+  assert.equal(head.history[head.history.length - 1].errorRate, head.errorRate.current);
+  assert.equal(head.history[0].spend, 70);
 });
 
 test('filtering to one service changes the headline to that service only', () => {

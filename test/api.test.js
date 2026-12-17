@@ -36,7 +36,9 @@ test('overview answers with a lead, three numbers and every service, worst first
   assert.equal(body.services.length, 8);
   assert.equal(body.services[0].service, 'search');
   assert.ok(body.headline.errorRate.change > 0.5);
-  assert.deepEqual(Object.keys(body.headline).sort(), ['attention', 'errorRate', 'spend']);
+  assert.deepEqual(Object.keys(body.headline).sort(), ['attention', 'errorRate', 'history', 'onset', 'spend']);
+  assert.equal(body.headline.onset, '2026-10-22');
+  assert.equal(body.headline.history.length, 24, 'a 30-day range has 24 trailing weeks');
 });
 
 test('the service filter narrows everything to that service', async () => {

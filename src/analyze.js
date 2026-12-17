@@ -191,7 +191,7 @@ function describe(flags) {
 // The three numbers at the top: how many services need a look, the error rate, and spend.
 // Both rates are for the last 7 days against the 7 before. Seven days always hold two weekend days,
 // so the two weeks are comparable. Error rate is total errors over total requests, not an average of rates.
-export function headline(seriesList, analyses, { to }) {
+export function headline(seriesList, analyses, { from, to }) {
   const window = (offset) => {
     const from = addDays(to, -(offset + WEEK - 1));
     const end = addDays(to, -offset);
@@ -209,6 +209,8 @@ export function headline(seriesList, analyses, { to }) {
   const judged = analyses.filter((a) => a.status !== 'unknown');
   return {
     attention: { count: flagged.length, of: judged.length, names: flagged.map((a) => a.service) },
+    onset: flagged.length ? flagged.map((a) => a.onset).sort()[0] : null,
+    history: trailingWeeks(seriesList, from, to),
     errorRate: {
       current: enough(cur) ? rateOf(cur.points) : null,
       previous: enough(prev) ? rateOf(prev.points) : null,
@@ -221,6 +223,18 @@ export function headline(seriesList, analyses, { to }) {
       partial: cur.points.some((p) => p.costUsd == null),
     },
   };
+}
+
+// For every day from the seventh onward: the error rate and the spend of the 7 days ending that day.
+// This is the number in the headline drawn over time, so its last point is the headline figure itself.
+function trailingWeeks(seriesList, from, to) {
+  const out = [];
+  for (let d = addDays(from, WEEK - 1); d <= to; d = addDays(d, 1)) {
+    const points = seriesList.flatMap((s) => inRange(s.points, addDays(d, -(WEEK - 1)), d));
+    if (new Set(points.map((p) => p.date)).size < 5) continue;
+    out.push({ date: d, errorRate: rateOf(points), spend: sum(points.map((p) => p.costUsd)) });
+  }
+  return out;
 }
 
 function lead(analyses, scopedTo) {
@@ -261,7 +275,7 @@ export function overview(store, { from, to, service }) {
   const analyses = list.map((s) => analyzeService(s, { from, to })).sort(bySeverity);
   return {
     range: { from, to },
-    headline: headline(list, analyses, { to }),
+    headline: headline(list, analyses, { from, to }),
     lead: lead(analyses, service || null),
     services: analyses,
   };

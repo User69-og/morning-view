@@ -25,7 +25,7 @@ The live site is the same code on Cloudflare Pages. `functions/api/[[route]].js`
    - *Services to look at*: how many services are outside their normal range. Decides where to spend the ten minutes.
    - *Error rate, last 7 days*: total errors over total requests across everything in view, against the 7 days before. Decides whether reliability is moving.
    - *Spend, last 7 days*, against the 7 days before. Decides whether anything needs a cost conversation.
-3. **A table of the services**, worst first, with the last 3 days of error rate and p95, a small chart for each, cost per 1,000 requests and spend.
+3. **A table of the services**, worst first, with the last 3 days of error rate and p95, each drawn as a dot against that service's own normal range, plus cost per 1,000 requests and spend.
 4. **A filter by service**, plus a date range and a text search. Picking a service shows a chart of its error rate and its p95 with what normal looks like for it and the days it left that range. A link to the page keeps the filters, so a view can be sent to someone.
 5. **Data notes** at the bottom: everything odd in the file and what I did about it.
 

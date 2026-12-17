@@ -1,4 +1,4 @@
-import { drawChart, sparkline } from './chart.js';
+import { drawChart, rangeTrack, trendLine } from './chart.js';
 import { fmt } from './format.js';
 
 const $ = (id) => document.getElementById(id);
@@ -76,6 +76,7 @@ async function init() {
     renderTable();
   });
   $('reset').addEventListener('click', () => change({ service: '', from: meta.range.min, to: meta.range.max, q: '' }, true));
+
   // Redraw the charts only when the width really changes, so hovering is never interrupted.
   let drawnWidth = 0;
   new ResizeObserver(() => {
@@ -121,8 +122,7 @@ async function refresh() {
 
 function render() {
   $('asof').textContent = `As of ${fmt.long(state.to)}, using ${fmt.day(state.from)} to ${fmt.day(state.to)}.`;
-  const lead = document.querySelector('.lead');
-  lead.className = `lead ${view.lead.tone}`;
+  document.querySelector('.verdict').className = `verdict ${view.lead.tone}`;
   $('lead-title').textContent = view.lead.title;
   $('lead-body').textContent = view.lead.body;
   renderNumbers();
@@ -130,26 +130,38 @@ function render() {
   renderTable();
 }
 
-function changeLine(change, previous, formatter, unit) {
+function changeLine(change, previous, formatter) {
   const wording = fmt.change(change);
   if (!wording) return 'Not enough days to compare with the week before.';
-  return `${wording} the 7 days before (${formatter(previous)}${unit || ''}).`;
+  return `${wording} the 7 days before (${formatter(previous)}).`;
 }
 
 function renderNumbers() {
-  const { attention, errorRate, spend } = view.headline;
+  const { attention, errorRate, spend, history, onset } = view.headline;
   const hot = attention.count > 0;
-  const block = (title, big, sub, alert = false) =>
-    h('div', { class: 'num' }, h('h2', {}, title), h('span', { class: alert ? 'big alert' : 'big' }, big), h('p', {}, sub));
+  const since = onset ? `, changing on ${fmt.day(onset)}` : '';
+  const stat = (title, value, sub, chart, alert = false) =>
+    h('div', { class: 'stat' }, h('div', {}, h('h2', {}, title), h('p', { class: alert ? 'value alert' : 'value' }, value), h('p', { class: 'delta' }, sub)), chart);
   $('numbers').replaceChildren(
-    block(
+    stat(
       'Services to look at',
       attention.of ? `${attention.count} of ${attention.of}` : 'None judged',
       hot ? attention.names.join(', ') : attention.of ? 'All inside their normal range.' : 'Too few days to compare.',
+      null,
       hot,
     ),
-    block('Error rate, last 7 days', errorRate.current == null ? 'n/a' : fmt.pct(errorRate.current), changeLine(errorRate.change, errorRate.previous, fmt.pct)),
-    block('Spend, last 7 days', spend.current == null ? 'n/a' : fmt.usd(spend.current), changeLine(spend.change, spend.previous, fmt.usd) + (spend.partial ? ' Some costs are unknown, so this is a floor.' : '')),
+    stat(
+      'Error rate, last 7 days',
+      errorRate.current == null ? 'n/a' : fmt.pct(errorRate.current),
+      changeLine(errorRate.change, errorRate.previous, fmt.pct),
+      trendLine(history, 'errorRate', { onset, label: `Error rate over trailing 7 days${since}` }),
+    ),
+    stat(
+      'Spend, last 7 days',
+      spend.current == null ? 'n/a' : fmt.usd(spend.current),
+      changeLine(spend.change, spend.previous, fmt.usd) + (spend.partial ? ' Some costs are unknown, so this is a floor.' : ''),
+      trendLine(history, 'spend', { label: 'Spend over trailing 7 days' }),
+    ),
   );
 }
 
@@ -159,27 +171,33 @@ function renderTable() {
   const needle = state.q.trim().toLowerCase();
   const rows = view.services.filter((s) => !needle || s.service.toLowerCase().includes(needle) || s.region.toLowerCase().includes(needle));
   const box = $('table');
+  $('services-hint').textContent = state.service
+    ? 'Showing one service.'
+    : 'Worst first. In each bar the shaded part is what is normal for that service and the dot is the last 3 days; the dot turns red above it.';
   if (!rows.length) {
     box.replaceChildren(h('p', { class: 'empty' }, `No service matches "${state.q}".`));
     return;
   }
-  const head = (name, sub) => h('th', {}, name, sub ? h('small', {}, sub) : null);
-  const heads = h('thead', {}, h('tr', {}, head('Service'), head('Status'), head('Error rate', 'last 3 days'), head('p95 latency', 'last 3 days'),
-    h('th', { class: 'num-col' }, 'Cost per 1,000 requests', h('small', {}, 'last 7 days')), h('th', { class: 'num-col' }, 'Spend', h('small', {}, 'last 7 days'))));
+  const head = (name, sub, cls) => h('th', { class: cls }, name, sub ? h('small', {}, sub) : null);
+  const heads = h('thead', {}, h('tr', {},
+    head('Service'), head('Status'), head('Error rate', 'last 3 days, against normal'), head('p95 latency', 'last 3 days, against normal'),
+    head('Cost per 1,000 requests', 'last 7 days', 'num-col'), head('Spend', 'last 7 days', 'num-col')));
   const body = h('tbody', {}, rows.map((s) => {
-    const flagged = (metric) => s.flags.some((f) => f.metric === metric);
-    const spark = (key, text, label) =>
-      h('td', { class: 'spark-cell', 'data-label': label }, h('span', { class: 'v' }, text), sparkline(s.points, key, { hot: flagged(key), ceiling: s.normal[key]?.upper ?? 0, label: `${label} over the range` }));
+    const measure = (key, text, label, formatter) =>
+      h('td', { class: 'meas', 'data-label': label },
+        h('span', { class: 'v' }, text),
+        rangeTrack(s.now[key], s.normal[key], { label: `${label}: ${text}${s.normal[key] ? `, normally ${formatter(s.normal[key].base)}` : ''}` }));
     return h('tr', { class: [s.status === 'worse' ? 'worse' : '', state.service === s.service ? 'selected' : ''].join(' ').trim() },
-      h('td', {}, h('button', { class: 'svc-name', type: 'button', 'aria-pressed': String(state.service === s.service), onclick: () => change({ service: state.service === s.service ? '' : s.service }, true) }, s.service), h('span', { class: 'region' }, s.region)),
+      h('td', {},
+        h('button', { class: 'svc-name', type: 'button', 'aria-pressed': String(state.service === s.service), onclick: () => change({ service: state.service === s.service ? '' : s.service }, true) }, s.service),
+        h('span', { class: 'region' }, s.region)),
       h('td', { 'data-label': 'Status' }, h('span', { class: `status ${s.status}` }, STATUS[s.status])),
-      spark('errorRate', fmt.pct(s.now.errorRate), 'Error rate, last 3 days'),
-      spark('p95', fmt.ms(s.now.p95), 'p95 latency, last 3 days'),
+      measure('errorRate', fmt.pct(s.now.errorRate), 'Error rate, last 3 days', fmt.pct),
+      measure('p95', fmt.ms(s.now.p95), 'p95 latency, last 3 days', fmt.ms),
       h('td', { class: 'num-col', 'data-label': 'Cost per 1,000 requests' }, fmt.usd(s.now.costPer1k)),
       h('td', { class: 'num-col', 'data-label': 'Spend, last 7 days' }, fmt.usd(s.now.spend7)));
   }));
   box.replaceChildren(h('table', {}, heads, body));
-  $('services-hint').textContent = state.service ? 'Showing one service.' : 'Worst first. Select a service to see its days.';
 }
 
 const KINDS = {
@@ -195,10 +213,9 @@ function renderDetail() {
     return;
   }
   box.hidden = false;
-  const first = detail.flags[0];
   const key = [
-    'Grey band: the normal range, worked out from the service\'s own earlier days.',
-    first ? `Shaded area: outside that range since ${fmt.day(detail.onset)}.` : '',
+    'Shaded band: the normal range, worked out from the service\'s own earlier days.',
+    detail.flags[0] ? `Red area: outside that range since ${fmt.day(detail.onset)}.` : '',
     detail.status === 'unknown' ? 'There are too few days in this range to work out what is normal.' : '',
     detail.points.some((p) => p.p95 == null) ? 'A short tick on the bottom edge marks a day with no p95 reported.' : '',
   ].filter(Boolean).join(' ');
@@ -206,7 +223,7 @@ function renderDetail() {
 
   box.replaceChildren(
     h('div', { class: 'detail-head' }, h('h2', {}, detail.service), h('span', { class: 'region' }, detail.region),
-      h('button', { class: 'plain', type: 'button', onclick: () => change({ service: '' }, true) }, 'Show all services')),
+      h('button', { class: 'plain detail-all', type: 'button', onclick: () => change({ service: '' }, true) }, 'Show all services')),
     h('div', { class: 'charts' }, ...Object.entries(KINDS).map(([k, c]) =>
       h('div', { class: 'chart', 'data-key': k }, h('h3', {}, c.title), h('p', { class: 'readout', 'aria-live': 'off' }), h('div', { class: 'plot' })))),
     h('p', { class: 'chart-key' }, key),
@@ -245,7 +262,9 @@ function renderNotes() {
   const droppedText = dropped === 0 ? 'No rows were dropped' : dropped === 1 ? 'One row was dropped (a duplicate)' : `${dropped} rows were dropped`;
   $('notes-hint').textContent = `${notes.length} things found in ${meta.rowsRead} rows. ${droppedText}. Every change is listed here.`;
   $('notes').replaceChildren(...notes.map((n) =>
-    h('li', {}, h('h3', {}, n.title), h('p', {}, h('span', { class: 'k' }, 'Found: '), n.found), h('p', {}, h('span', { class: 'k' }, `${SEVERITY[n.severity]}: `), n.did))));
+    h('li', {}, h('h3', {}, n.title, h('span', { class: 'tag' }, SEVERITY[n.severity])),
+      h('p', {}, h('span', { class: 'k' }, 'Found: '), n.found),
+      h('p', {}, h('span', { class: 'k' }, 'What I did: '), n.did))));
 }
 
 init();
