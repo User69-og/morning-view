@@ -1,0 +1,14 @@
+{
+  "name": "morning-view",
+  "version": "1.0.0",
+  "description": "Thirty days of service usage, turned into the page an operations lead opens first.",
+  "type": "module",
+  "private": true,
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test"
+  }
+}
