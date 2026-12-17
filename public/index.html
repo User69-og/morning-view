@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Morning view: service usage</title>
+  <meta name="description" content="Thirty days of service usage, turned into what an operations lead should look at first.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' fill='%23f4f1ea'/%3E%3Cpath d='M2 11l4-4 3 3 5-6' fill='none' stroke='%23a3341d' stroke-width='2'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header class="top">
+    <div class="top-inner">
+      <div class="title">
+        <p class="brand">Morning view</p>
+        <p class="asof" id="asof">Loading the data</p>
+      </div>
+      <form class="controls" id="controls" aria-label="Filters">
+        <label class="field">
+          <span>Service</span>
+          <select id="service"><option value="">All services</option></select>
+        </label>
+        <label class="field">
+          <span>From</span>
+          <input type="date" id="from">
+        </label>
+        <label class="field">
+          <span>To</span>
+          <input type="date" id="to">
+        </label>
+        <label class="field grow">
+          <span>Search</span>
+          <input type="search" id="q" placeholder="Name or region" autocomplete="off">
+        </label>
+        <button type="button" id="reset" class="plain">Reset</button>
+      </form>
+      <p class="problem" id="problem" role="alert" hidden></p>
+    </div>
+  </header>
+
+  <main id="main">
+    <section class="lead" aria-live="polite">
+      <h1 id="lead-title">One moment</h1>
+      <p id="lead-body"></p>
+    </section>
+
+    <section class="numbers" id="numbers" aria-label="Three numbers to decide with"></section>
+
+    <section class="detail" id="detail" hidden aria-label="Selected service"></section>
+
+    <section class="services" aria-labelledby="services-h">
+      <div class="section-head">
+        <h2 id="services-h">Services</h2>
+        <p class="hint" id="services-hint">Worst first. Select a service to see its last days.</p>
+      </div>
+      <div class="table-wrap" id="table"></div>
+    </section>
+
+    <section class="notes" aria-labelledby="notes-h">
+      <div class="section-head">
+        <h2 id="notes-h">Data notes</h2>
+        <p class="hint" id="notes-hint"></p>
+      </div>
+      <ol class="note-list" id="notes"></ol>
+    </section>
+  </main>
+
+  <footer class="foot">
+    <p>Read from <code>service-usage.json</code>. The same figures are available as JSON at <a href="/api/overview">/api/overview</a>, <a href="/api/quality">/api/quality</a> and <a href="/api/meta">/api/meta</a>.</p>
+  </footer>
+
+  <noscript><p class="nojs">This page draws its charts with JavaScript. The figures are available as JSON at /api/overview.</p></noscript>
+  <script type="module" src="/app.js"></script>
+</body>
+</html>
