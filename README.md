@@ -16,6 +16,8 @@ Then open http://localhost:3000. If that port is busy, use `PORT=3001 npm start`
 
 Tests: `npm test` (43 tests, about a second).
 
+It also runs on Cloudflare Pages. `functions/api/[[route]].js` wraps the same API code (`src/api.js`) as a Pages Function, and `public/` is the site. To publish it: `npx wrangler pages deploy public --project-name morning-view`.
+
 ## What the page shows
 
 1. **One sentence at the top.** Either "Look at search first." with the numbers behind it, or "Nothing needs a look this morning."
