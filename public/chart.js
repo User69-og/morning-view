@@ -96,7 +96,7 @@ export function drawChart(host, o) {
   const x = (d) => m.left + (dayOffset(first, d) / span) * pw;
   const y = (v) => m.top + ph - (v / yMax) * ph;
 
-  const svg = el('svg', { viewBox: `0 0 ${W} ${H}`, width: W, height: H, role: 'img', 'aria-label': o.label });
+  const svg = el('svg', { viewBox: `0 0 ${W} ${H}`, width: W, height: H, role: 'img', 'aria-label': `${o.label}. Use the left and right arrow keys to step through the days.` });
 
   for (let v = 0; v <= yMax + step / 2; v += step) {
     svg.append(el('line', { class: 'grid-line', x1: m.left, x2: m.left + pw, y1: y(v), y2: y(v) }));
@@ -130,35 +130,57 @@ export function drawChart(host, o) {
   svg.append(el('circle', { class: hot ? 'dot hot' : 'dot', cx: x(lastPoint.date), cy: y(lastPoint[o.key]), r: 3.5 }));
   svg.append(el('text', { class: hot ? 'end-label hot' : 'end-label', x: x(lastPoint.date) + 8, y: y(lastPoint[o.key]) + 4 }, o.axis(lastPoint[o.key])));
 
-  // Hover or touch: show one day at a time.
+  // Hover, touch or keyboard: show one day at a time.
   const cursor = el('line', { class: 'cursor', y1: m.top, y2: m.top + ph, visibility: 'hidden' });
   const mark = el('circle', { class: 'dot', r: 4, visibility: 'hidden' });
   svg.append(cursor, mark);
   const catcher = el('rect', { x: m.left, y: m.top, width: pw, height: ph, fill: 'transparent' });
   svg.append(catcher);
+  svg.setAttribute('tabindex', '0');
+  svg.setAttribute('aria-describedby', o.readoutEl.id);
 
+  let at = o.points.length - 1;
+  const show = (i) => {
+    at = i;
+    const p = o.points[i];
+    cursor.setAttribute('x1', x(p.date));
+    cursor.setAttribute('x2', x(p.date));
+    cursor.setAttribute('visibility', 'visible');
+    if (Number.isFinite(p[o.key])) {
+      mark.setAttribute('cx', x(p.date));
+      mark.setAttribute('cy', y(p[o.key]));
+      mark.setAttribute('visibility', 'visible');
+    } else mark.setAttribute('visibility', 'hidden');
+    o.readoutEl.textContent = o.readout(p);
+  };
   const rest = () => {
     cursor.setAttribute('visibility', 'hidden');
     mark.setAttribute('visibility', 'hidden');
+    at = o.points.length - 1;
     o.readoutEl.textContent = o.readout(lastPoint);
   };
   catcher.addEventListener('pointermove', (e) => {
     const box = svg.getBoundingClientRect();
     const px = ((e.clientX - box.left) / box.width) * W;
     const target = ((px - m.left) / pw) * span;
-    let best = o.points[0];
-    for (const p of o.points) if (Math.abs(dayOffset(first, p.date) - target) < Math.abs(dayOffset(first, best.date) - target)) best = p;
-    cursor.setAttribute('x1', x(best.date));
-    cursor.setAttribute('x2', x(best.date));
-    cursor.setAttribute('visibility', 'visible');
-    if (Number.isFinite(best[o.key])) {
-      mark.setAttribute('cx', x(best.date));
-      mark.setAttribute('cy', y(best[o.key]));
-      mark.setAttribute('visibility', 'visible');
-    } else mark.setAttribute('visibility', 'hidden');
-    o.readoutEl.textContent = o.readout(best);
+    let best = 0;
+    o.points.forEach((p, i) => {
+      if (Math.abs(dayOffset(first, p.date) - target) < Math.abs(dayOffset(first, o.points[best].date) - target)) best = i;
+    });
+    show(best);
   });
-  catcher.addEventListener('pointerleave', rest);
+  catcher.addEventListener('pointerleave', () => { if (document.activeElement !== svg) rest(); });
+
+  // Arrow keys step through the days; the readout is announced only while the chart has focus.
+  svg.addEventListener('focus', () => { o.readoutEl.setAttribute('aria-live', 'polite'); show(at); });
+  svg.addEventListener('blur', () => { o.readoutEl.setAttribute('aria-live', 'off'); rest(); });
+  svg.addEventListener('keydown', (e) => {
+    const n = o.points.length;
+    const next = { ArrowLeft: at - 1, ArrowDown: at - 1, ArrowRight: at + 1, ArrowUp: at + 1, Home: 0, End: n - 1, PageDown: at - 7, PageUp: at + 7 }[e.key];
+    if (next === undefined) return;
+    e.preventDefault();
+    show(Math.max(0, Math.min(n - 1, next)));
+  });
 
   host.append(svg);
   rest();

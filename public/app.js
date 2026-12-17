@@ -17,6 +17,27 @@ function h(tag, props = {}, ...kids) {
 }
 
 const state = { service: '', from: '', to: '', q: '' };
+
+const shift = (iso, days) => {
+  const d = new Date(`${iso}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+};
+const PRESETS = [
+  { label: '7 days', days: 7 },
+  { label: '14 days', days: 14 },
+  { label: 'All', days: null },
+];
+const presetFrom = (p) => (p.days ? (shift(meta.range.max, 1 - p.days) > meta.range.min ? shift(meta.range.max, 1 - p.days) : meta.range.min) : meta.range.min);
+
+// Said once by screen readers, shown to no one.
+function announce(text) {
+  $('status').textContent = '';
+  setTimeout(() => { $('status').textContent = text; }, 50);
+}
+function focusOn(node) {
+  node.focus({ preventScroll: false });
+}
 let meta;
 let view;
 let detail;
@@ -65,6 +86,7 @@ async function init() {
     $(id).min = meta.range.min;
     $(id).max = meta.range.max;
   }
+  buildQuick();
   syncInputs();
 
   $('service').addEventListener('change', (e) => change({ service: e.target.value }));
@@ -73,9 +95,13 @@ async function init() {
   $('q').addEventListener('input', (e) => {
     state.q = e.target.value;
     syncUrl();
+    syncControls();
     renderTable();
   });
-  $('reset').addEventListener('click', () => change({ service: '', from: meta.range.min, to: meta.range.max, q: '' }, true));
+  $('reset').addEventListener('click', async () => {
+    await change({ service: '', from: meta.range.min, to: meta.range.max, q: '' }, true);
+    focusOn($('service'));
+  });
 
   // Redraw the charts only when the width really changes, so hovering is never interrupted.
   let drawnWidth = 0;
@@ -96,11 +122,27 @@ function syncInputs() {
   $('from').value = state.from;
   $('to').value = state.to;
   $('q').value = state.q;
+  syncControls();
+}
+
+function buildQuick() {
+  $('quick').replaceChildren(...PRESETS.map((p) =>
+    h('button', { type: 'button', class: 'plain', 'data-days': p.days ?? 'all', onclick: () => change({ from: presetFrom(p), to: meta.range.max }, true) }, p.label)));
+}
+
+// Show which quick range is active, and only offer Reset when something differs from the start.
+function syncControls() {
+  for (const b of $('quick').children) {
+    const p = PRESETS.find((x) => String(x.days ?? 'all') === b.dataset.days);
+    b.setAttribute('aria-pressed', String(state.from === presetFrom(p) && state.to === meta.range.max));
+  }
+  $('reset').disabled = !state.service && !state.q && state.from === meta.range.min && state.to === meta.range.max;
 }
 
 function change(patch, inputs = false) {
   Object.assign(state, patch);
   if (inputs) syncInputs();
+  else syncControls();
   return refresh();
 }
 
@@ -125,9 +167,11 @@ function render() {
   document.querySelector('.verdict').className = `verdict ${view.lead.tone}`;
   $('lead-title').textContent = view.lead.title;
   $('lead-body').textContent = view.lead.body;
+  document.title = `${view.lead.title} Morning view`;
   renderNumbers();
   renderDetail();
   renderTable();
+  announce(`${view.lead.title} ${state.service ? `Showing ${state.service}` : 'Showing all services'}, ${fmt.day(state.from)} to ${fmt.day(state.to)}.`);
 }
 
 function changeLine(change, previous, formatter) {
@@ -176,20 +220,32 @@ function renderTable() {
     : 'Worst first. In each bar the shaded part is what is normal for that service and the dot is the last 3 days; the dot turns red above it.';
   if (!rows.length) {
     box.replaceChildren(h('p', { class: 'empty' }, `No service matches "${state.q}".`));
+    $('status').textContent = `No service matches ${state.q}.`;
     return;
   }
-  const head = (name, sub, cls) => h('th', { class: cls }, name, sub ? h('small', {}, sub) : null);
+  const head = (name, sub, cls) => h('th', { class: cls, scope: 'col' }, name, sub ? h('small', {}, sub) : null);
   const heads = h('thead', {}, h('tr', {},
     head('Service'), head('Status'), head('Error rate', 'last 3 days, against normal'), head('p95 latency', 'last 3 days, against normal'),
     head('Cost per 1,000 requests', 'last 7 days', 'num-col'), head('Spend', 'last 7 days', 'num-col')));
   const body = h('tbody', {}, rows.map((s) => {
-    const measure = (key, text, label, formatter) =>
-      h('td', { class: 'meas', 'data-label': label },
-        h('span', { class: 'v' }, text),
-        rangeTrack(s.now[key], s.normal[key], { label: `${label}: ${text}${s.normal[key] ? `, normally ${formatter(s.normal[key].base)}` : ''}` }));
+    const measure = (key, text, label, formatter) => {
+      const n = s.normal[key];
+      const where = !n ? '' : s.now[key] > n.upper ? ', above its normal range' : ', within its normal range';
+      return h('td', { class: 'meas', 'data-label': label },
+        h('span', { class: 'v', 'aria-hidden': 'true' }, text),
+        rangeTrack(s.now[key], n, { label: `${text}${n ? `, normally ${formatter(n.base)}` : ''}${where}` }));
+    };
     return h('tr', { class: [s.status === 'worse' ? 'worse' : '', state.service === s.service ? 'selected' : ''].join(' ').trim() },
       h('td', {},
-        h('button', { class: 'svc-name', type: 'button', 'aria-pressed': String(state.service === s.service), onclick: () => change({ service: state.service === s.service ? '' : s.service }, true) }, s.service),
+        h('button', {
+          class: 'svc-name', type: 'button', 'aria-pressed': String(state.service === s.service),
+          'aria-label': `${s.service}, ${STATUS[s.status].toLowerCase()}. ${state.service === s.service ? 'Showing only this service' : 'Show charts for this service'}`,
+          onclick: async () => {
+            const same = state.service === s.service;
+            await change({ service: same ? '' : s.service }, true);
+            if (!same) focusOn($('detail-title'));
+          },
+        }, s.service),
         h('span', { class: 'region' }, s.region)),
       h('td', { 'data-label': 'Status' }, h('span', { class: `status ${s.status}` }, STATUS[s.status])),
       measure('errorRate', fmt.pct(s.now.errorRate), 'Error rate, last 3 days', fmt.pct),
@@ -197,7 +253,7 @@ function renderTable() {
       h('td', { class: 'num-col', 'data-label': 'Cost per 1,000 requests' }, fmt.usd(s.now.costPer1k)),
       h('td', { class: 'num-col', 'data-label': 'Spend, last 7 days' }, fmt.usd(s.now.spend7)));
   }));
-  box.replaceChildren(h('table', {}, heads, body));
+  box.replaceChildren(h('table', {}, h('caption', { class: 'sr-only' }, 'Services, worst first. Each row gives its status, error rate and p95 latency over the last 3 days against normal, and its cost and spend.'), heads, body));
 }
 
 const KINDS = {
@@ -222,11 +278,12 @@ function renderDetail() {
   const mine = notes.filter((n) => n.rows.some((r) => r.service === detail.service));
 
   box.replaceChildren(
-    h('div', { class: 'detail-head' }, h('h2', {}, detail.service), h('span', { class: 'region' }, detail.region),
-      h('button', { class: 'plain detail-all', type: 'button', onclick: () => change({ service: '' }, true) }, 'Show all services')),
+    h('div', { class: 'detail-head' }, h('h2', { id: 'detail-title', tabindex: '-1' }, detail.service), h('span', { class: 'region' }, detail.region),
+      h('button', { class: 'plain detail-all', type: 'button', onclick: async () => { await change({ service: '' }, true); focusOn($('services-h')); } }, 'Show all services')),
     h('div', { class: 'charts' }, ...Object.entries(KINDS).map(([k, c]) =>
-      h('div', { class: 'chart', 'data-key': k }, h('h3', {}, c.title), h('p', { class: 'readout', 'aria-live': 'off' }), h('div', { class: 'plot' })))),
+      h('div', { class: 'chart', 'data-key': k }, h('h3', {}, c.title), h('p', { class: 'readout', id: `readout-${k}`, 'aria-live': 'off' }), h('div', { class: 'plot' })))),
     h('p', { class: 'chart-key' }, key),
+    dailyTable(),
     mine.length ? h('ul', { class: 'detail-notes' }, mine.map((n) => h('li', {}, `Data note: ${n.title}. ${n.did}`))) : null,
   );
   drawCharts();
@@ -253,6 +310,26 @@ function drawCharts() {
       },
     });
   }
+}
+
+const FLAG_TEXT = {
+  'service-inferred': 'Row assigned to this service from its numbers',
+  'cost-sign-fixed': 'Negative cost read as a sign error',
+  'cost-missing': 'No cost reported',
+  'p95-missing': 'No p95 reported',
+};
+
+// The same figures as the charts, as a plain table for anyone who would rather read than look.
+function dailyTable() {
+  const rows = detail.points.map((p) => h('tr', {},
+    h('th', { scope: 'row' }, fmt.weekdayDay(p.date)),
+    h('td', {}, p.errorRate == null ? 'none' : fmt.pct(p.errorRate)),
+    h('td', {}, p.p95 == null ? 'none' : fmt.ms(p.p95)),
+    h('td', {}, p.flags.map((f) => FLAG_TEXT[f]).filter(Boolean).join('. '))));
+  return h('details', { class: 'daily' },
+    h('summary', {}, 'Show the daily figures as a table'),
+    h('div', { class: 'daily-scroll', tabindex: '0', role: 'region', 'aria-label': `Daily figures for ${detail.service}` },
+      h('table', {}, h('thead', {}, h('tr', {}, h('th', { scope: 'col' }, 'Day'), h('th', { scope: 'col' }, 'Error rate'), h('th', { scope: 'col' }, 'p95 latency'), h('th', { scope: 'col' }, 'Note'))), h('tbody', {}, rows))));
 }
 
 const SEVERITY = { fixed: 'Fixed', excluded: 'Left out', kept: 'Kept as is', note: 'Worth knowing' };

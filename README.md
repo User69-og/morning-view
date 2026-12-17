@@ -29,6 +29,17 @@ The live site is the same code on Cloudflare Pages. `functions/api/[[route]].js`
 4. **A filter by service**, plus a date range and a text search. Picking a service shows a chart of its error rate and its p95 with what normal looks like for it and the days it left that range. A link to the page keeps the filters, so a view can be sent to someone.
 5. **Data notes** at the bottom: everything odd in the file and what I did about it.
 
+## Accessibility
+
+- Works with the keyboard alone. A skip link goes to the results, every control has a visible focus ring, and picking a service moves focus to its charts.
+- Each chart can be stepped through day by day with the arrow keys (Home, End and Page Up/Down too), and every service has its daily figures as a plain table under "Show the daily figures as a table".
+- Meaning is never carried by colour alone: a service that is getting worse also says "Getting worse", and each range bar has a text label such as "3.1%, normally 0.64%, above its normal range".
+- Changes to the filters are announced to screen readers, and the page title carries the answer.
+- Text and borders meet WCAG AA contrast (checked by calculation), controls are at least 44px high, and the layout holds at 320px wide and with larger text. A forced-colours mode is styled.
+- Quick ranges (7 days, 14 days, all) and a Reset button that is only on when something has changed.
+
+What I checked by hand, in Chrome: keyboard order, focus after each action, names of controls, sizes, and the layouts above. I did not test with a screen reader, so that part is by reading the markup, not by listening to it.
+
 ## Problems in the data and what I did
 
 I read the file before writing any code. It has 241 rows for 8 services over 30 days, so there should be 240.

@@ -9,6 +9,7 @@
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
+  <a class="skip" href="#main">Skip to the results</a>
   <header class="shell">
     <div class="wrap">
       <div class="id">
@@ -32,25 +33,32 @@
           <span>Search</span>
           <input type="search" id="q" placeholder="Name or region" autocomplete="off">
         </label>
-        <button type="button" id="reset" class="plain">Reset</button>
+        <div class="field" role="group" aria-labelledby="quick-label">
+          <span id="quick-label">Quick range</span>
+          <div class="seg" id="quick"></div>
+        </div>
+        <button type="button" id="reset" class="plain" disabled>Reset filters</button>
       </form>
       <p class="problem" id="problem" role="alert" hidden></p>
     </div>
   </header>
 
-  <main class="wrap" id="main">
-    <section class="verdict" aria-live="polite">
+  <noscript><p class="nojs wrap">This page draws its charts with JavaScript. The figures are available as JSON at /api/overview.</p></noscript>
+  <main class="wrap" id="main" tabindex="-1">
+    <p class="sr-only" id="status" role="status"></p>
+
+    <section class="verdict" aria-labelledby="lead-title">
       <h1 id="lead-title">One moment</h1>
       <p id="lead-body"></p>
     </section>
 
     <section class="stats" id="numbers" aria-label="Three numbers to decide with"></section>
 
-    <section class="detail" id="detail" hidden aria-label="Selected service"></section>
+    <section class="detail" id="detail" hidden aria-labelledby="detail-title"></section>
 
     <section class="services" aria-labelledby="services-h">
       <div class="section-head">
-        <h2 id="services-h">Services</h2>
+        <h2 id="services-h" tabindex="-1">Services</h2>
         <p class="hint" id="services-hint"></p>
       </div>
       <div class="panel table-wrap" id="table"></div>
@@ -69,7 +77,6 @@
     <p>Read from <code>service-usage.json</code>. The same figures are available as JSON at <a href="/api/overview">/api/overview</a>, <a href="/api/quality">/api/quality</a> and <a href="/api/meta">/api/meta</a>.</p>
   </footer>
 
-  <noscript><p class="nojs">This page draws its charts with JavaScript. The figures are available as JSON at /api/overview.</p></noscript>
   <script type="module" src="app.js"></script>
 </body>
 </html>
