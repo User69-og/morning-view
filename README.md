@@ -14,7 +14,7 @@ npm start
 
 Then open http://localhost:3000. If that port is busy, use `PORT=3001 npm start`.
 
-Tests: `npm test` (43 tests, about a second).
+Tests: `npm test` (44 tests, about a second).
 
 The live site is the same code on Cloudflare Pages. `functions/api/[[route]].js` wraps the API code (`src/api.js`) as a Pages Function, and `public/` is the site. To publish it again: `npx wrangler pages deploy public --project-name morning-view`.
 
