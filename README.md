@@ -1,6 +1,6 @@
 # Morning view
 
-A page an operations lead can open at the start of the day. It reads thirty days of usage for eight services and answers one question first: what should I look at before anything else?
+A page an operations lead can open at the start of the day. **Live: https://morning-view.pages.dev** It reads thirty days of usage for eight services and answers one question first: what should I look at before anything else?
 
 ![The first screen](docs/first-screen.png)
 
@@ -16,7 +16,7 @@ Then open http://localhost:3000. If that port is busy, use `PORT=3001 npm start`
 
 Tests: `npm test` (43 tests, about a second).
 
-It also runs on Cloudflare Pages. `functions/api/[[route]].js` wraps the same API code (`src/api.js`) as a Pages Function, and `public/` is the site. To publish it: `npx wrangler pages deploy public --project-name morning-view`.
+The live site is the same code on Cloudflare Pages. `functions/api/[[route]].js` wraps the API code (`src/api.js`) as a Pages Function, and `public/` is the site. To publish it again: `npx wrangler pages deploy public --project-name morning-view`.
 
 ## What the page shows
 
